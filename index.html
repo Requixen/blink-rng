@@ -269,6 +269,7 @@ footer{margin-top:30px;font-size:.8rem;color:var(--ink-soft);border-top:1px soli
     <div class="msg bad" id="hitNoTarget">Pick a target (step 2) and line up (step 3) first.</div>
     <div id="hitBody" class="hidden">
       <div class="targetcard"><div class="t" id="hitTarget"></div><div class="small" id="hitTargetSub"></div></div>
+      <div class="msg" id="confBadge" role="status" style="text-align:center;font-weight:700"></div>
       <div class="big" id="cd">--:--</div>
       <div class="sub" id="cdSub">until you press A</div>
       <div class="window" aria-hidden="true"><div class="zone" id="winZone"></div><div class="now" id="winNow"></div></div>
@@ -304,10 +305,18 @@ footer{margin-top:30px;font-size:.8rem;color:var(--ink-soft);border-top:1px soli
       <div><label class="f" for="theme">Display</label><select id="theme"><option value="">Match phone</option><option value="light">Light</option><option value="dark">Dark</option></select></div>
     </div>
     <p class="small" style="margin-top:12px">The game offset is how many advances pass between pressing A and the Pokémon being made. It differs between encounters, so start at 0 and let the “What did you get?” table set it. Reaction time is applied to taps and to your A press.</p>
+    <h2>Calibrate your press</h2>
+    <p class="small">Same rhythm as the real countdown: beeps on 3, 2, 1 and a high beep on GO. Tap the big button exactly on GO, 8 times. It sets “Your reaction time” to your typical delay and tells you how consistent you are.</p>
+    <button type="button" class="tap" id="calTap" style="min-height:110px"><span class="hint" id="calTxt" style="margin:0">Tap to start calibration</span></button>
+    <div class="msg" id="calMsg"></div>
+    <h2>Self-test</h2>
+    <p class="small">Checks the RNG maths on this phone with simulated games: seed recovery, line-up search and Latias generation. Takes a few seconds.</p>
+    <div class="row"><button type="button" class="btn ghost" id="selfTest">Run self-test</button></div>
+    <div class="msg" id="selfMsg" aria-live="polite"></div>
     <div class="row" style="margin-top:12px"><button class="btn ghost" type="button" id="resetAll">Clear everything</button></div>
   </section>
 
-  <footer>Runs entirely on this phone. Maths ported from Project_Xs and PokéFinder and checked against both. Fan-made tool, not affiliated with Nintendo, Game Freak or The Pokémon Company.</footer>
+  <footer>v21 (reliability build: stricter blink detector, unique-match lock, live diagnostics, press calibration, self-test). Runs entirely on this phone. Maths ported from Project_Xs and PokéFinder and checked against both. Fan-made tool, not affiliated with Nintendo, Game Freak or The Pokémon Company.</footer>
 </div>
 
 <template id="recTpl">
@@ -324,6 +333,7 @@ footer{margin-top:30px;font-size:.8rem;color:var(--ink-soft);border-top:1px soli
         <label class="f">Sensitivity (lower is more sensitive)</label><input type="range" class="thr" min="2" max="60" value="14">
         <div class="meter"><div class="bar"></div><div class="th"></div></div>
         <p class="small">The bar should jump past the red line on each blink and sit well below it otherwise.</p>
+        <div class="msg camdiag" aria-live="off" style="font-variant-numeric:tabular-nums">Diagnostics appear once the camera sees the eyes.</div>
         <div class="row"><button type="button" class="btn armbtn">Start recording</button><span class="small camcount"></span></div>
       </div>
     </div>
@@ -926,6 +936,10 @@ function makeRecorder(host, opts) {
     let tmpl = null, tc = null, tn = 0;             // template, zero-mean template, its norm
     let track = null;                               // tracked eye centre as a fraction of the frame
     let state = 0, stateStart = 0, changedSince = null, reopened = false;
+    // v21: hysteresis + confirmed reopen, so one long dip can never count as two blinks
+    const HYS = 0.05;                               // eyes must look clearly open again (cut + HYS) to count as reopened
+    let openRun = 0, closedRun = 0, dipMin = 1;
+    const stats = { frames: 0, blinks: 0, doubles: 0, stuck: 0, openNcc: null, dips: [] };
     const buf = new Float32Array(SW * SW), I1 = new Float64Array((SW + 1) * (SW + 1)), I2 = new Float64Array((SW + 1) * (SW + 1));
     function grab(cxF, cyF) {
       const vw = videoEl.videoWidth, vh = videoEl.videoHeight;
@@ -972,8 +986,10 @@ function makeRecorder(host, opts) {
         c.setLineDash([]); c.strokeStyle = state ? '#ff9ec6' : '#7cc4ff'; c.lineWidth = 2;
         c.strokeRect(p.x * w - bw / 2, p.y * h - bw / 2, bw, bw);
       },
-      reset() { tmpl = null; track = null; state = 0; changedSince = null; },
-      retrack() { track = null; state = 0; changedSince = null; }, // keep the learned eyes, restart following
+      reset() { tmpl = null; track = null; state = 0; changedSince = null; openRun = 0; closedRun = 0; },
+      retrack() { track = null; state = 0; changedSince = null; openRun = 0; closedRun = 0; }, // keep the learned eyes, restart following
+      stats,
+      threshold() { return 1 - (+thrIn.value) / 100; },
       get learned() { return !!tmpl; },
       step(t) { // t = ms
         const vw = videoEl.videoWidth, vh = videoEl.videoHeight; if (!vw) return;
@@ -993,11 +1009,30 @@ function makeRecorder(host, opts) {
           const bwF = sizeIn.value / 100;
           if (Math.abs(track.x - roi.x) > bwF * 2.5 || Math.abs(track.y - roi.y) * vh / vw > bwF * 2.5) { d.reset(); d.onMoved && d.onMoved(); return; }
         }
-        if (closed) {
-          if (state === 0) { state = 1; stateStart = t; reopened = false; d.onBlink && d.onBlink(t); d.draw(); }
-          else if (state === 1 && reopened && t - stateStart > 200) { state = 2; d.onDouble && d.onDouble(); }
-        } else if (state === 1) reopened = true;   // a double blink means the eyes opened again, then shut
-        if (state !== 0 && t - stateStart > 700) { state = 0; d.draw(); }
+        stats.frames++;
+        const clearlyOpen = ncc > cut + HYS;
+        if (closed) { closedRun++; openRun = 0; } else if (clearlyOpen) { openRun++; closedRun = 0; } else { closedRun = 0; }
+        if (state === 0 && clearlyOpen) stats.openNcc = stats.openNcc == null ? ncc : stats.openNcc * 0.97 + ncc * 0.03;
+        // states: 0 open/armed, 1 first closure, 3 reopened (double window), 2 second closure, 4 waiting for stable open
+        if (state === 0) {
+          if (closed) { state = 1; stateStart = t; reopened = false; dipMin = ncc; stats.blinks++; d.onBlink && d.onBlink(t); d.draw(); }
+        } else {
+          if (ncc < dipMin) dipMin = ncc;
+          const age = t - stateStart;
+          if (state === 1) {
+            if (openRun >= 1) { state = 3; reopened = true; }
+            else if (age > 1500) { state = 4; stats.stuck++; }      // eyes never reopened: don't re-arm until they do
+          } else if (state === 3) {
+            if (closed && age > 150 && age < 700) { state = 2; stats.doubles++; d.onDouble && d.onDouble(); }
+            else if (age >= 700 && openRun >= 2) state = 0;
+          } else if (state === 2) {
+            if (openRun >= 2) state = 4;
+            else if (age > 1500) { state = 4; stats.stuck++; }
+          } else if (state === 4) {
+            if (openRun >= 2 && age >= 700) state = 0;
+          }
+          if (state === 0) { stats.dips.push(dipMin); if (stats.dips.length > 12) stats.dips.shift(); d.draw(); }
+        }
         if (closed) { if (changedSince == null) changedSince = t; else if (t - changedSince > WD.moved) { changedSince = null; d.reset(); d.onMoved && d.onMoved(); } }
         else changedSince = null;
         if (!closed && (t | 0) % 4 === 0) d.draw();
@@ -1021,11 +1056,37 @@ function makeRecorder(host, opts) {
   det.onBlink = (t) => { if (armed) blinkStart(t); };
   det.onDouble = () => { if (armed) markDouble(); };
   det.onMoved = () => { if (armed) warn('moved', 'The picture in the box changed and stayed changed, so the phone or the picture has probably moved. Check the box is still on your trainer’s eyes (tap them to re-place it). If a blink may have been missed, tap “Start over”.'); };
-  const frameTimes = [];
-  function loop() {
+  const frameTimes = []; const latencies = []; let diagAt = 0;
+  const camDiag = $('.camdiag', camScope);
+  function diagnose(tw) {
+    if (tw - diagAt < 500) return; diagAt = tw;
+    const n = frameTimes.length; if (n < 3) return;
+    const fps = (n - 1) / ((frameTimes[n - 1] - frameTimes[0]) / 1000);
+    const gaps = []; for (let i = 1; i < n; i++) gaps.push(frameTimes[i] - frameTimes[i - 1]);
+    const worstGap = Math.max(...gaps);
+    const st = det.stats, cut = det.threshold();
+    const lat = latencies.length ? latencies.slice().sort((a, b) => a - b)[latencies.length >> 1] : null;
+    const dips = st.dips; const dip = dips.length ? dips.slice().sort((a, b) => a - b)[dips.length >> 1] : null;
+    const problems = [];
+    if (!det.learned) problems.push('box not locked on the eyes yet');
+    if (fps < 24) problems.push('frame rate is low (need 24+; 30 or 60 is ideal)');
+    if (worstGap > 120) problems.push(`a ${Math.round(worstGap)} ms frame gap happened (close other apps, plug in the charger)`);
+    if (st.openNcc != null && st.openNcc - cut < 0.08) problems.push('open eyes sit too close to the line: move the slider left or re-place the box');
+    if (dip != null && cut - dip < 0.05) problems.push('blinks barely cross the line: move the slider right, zoom in or reduce glare');
+    if (st.stuck) problems.push(`${st.stuck} time(s) the eyes stayed “closed” too long (movement or glare)`);
+    const ok = !problems.length && dips.length >= 3;
+    camDiag.className = 'msg camdiag ' + (problems.length ? 'bad' : ok ? 'good' : '');
+    camDiag.innerHTML = `<b>${ok ? 'Detection looks reliable' : problems.length ? 'Check this before recording' : 'Watching…'}</b><br>` +
+      `FPS ${fps.toFixed(1)} · worst frame gap ${Math.round(worstGap)} ms` + (lat != null ? ` · camera pipeline ≈ ${Math.round(lat)} ms` : '') +
+      `<br>Open-eye match ${st.openNcc == null ? '—' : st.openNcc.toFixed(2)} · line ${cut.toFixed(2)} · typical blink dip ${dip == null ? '—' : dip.toFixed(2)}` +
+      `<br>Blinks seen ${st.blinks} · doubles ${st.doubles}` + (problems.length ? '<br>• ' + problems.join('<br>• ') : '');
+  }
+  function loop(_ts, meta) {
     if (!running) return;
     const tw = now(); frameTimes.push(tw); while (frameTimes.length && tw - frameTimes[0] > 2000) frameTimes.shift();
+    if (meta && meta.captureTime) { latencies.push(tw - (performance.timeOrigin + meta.captureTime)); if (latencies.length > 60) latencies.shift(); }
     det.step(tw - (+setting('camLag', 100)));
+    diagnose(tw);
     if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(loop); else requestAnimationFrame(loop);
   }
   async function startCam() {
@@ -1386,7 +1447,7 @@ const recReid = makeRecorder($('[data-recorder="reid"]'), {
       const k = Math.max(W.winStart, n - 40);
       const b0 = W.abs[k] - 20;
       const res = solveBlinks(noisy, advFromSeed(b0), ivs.slice(k, n), 60);
-      if (res) {
+      if (res && res.unique !== false) {
         setAnchor(res, b0, k);
         msg.className = 'msg result good';
         msg.innerHTML = `Synced at advance ${fmt(S.anchor.adv)} from the last ${n - k} blinks. Keep ${recReid.mode === 'cam' ? 'the camera running' : 'tapping'} right up until you press A.` + (S.target ? ` <a href="#hit">Countdown</a>` : '');
@@ -1415,6 +1476,13 @@ const recReid = makeRecorder($('[data-recorder="reid"]'), {
         if (W.lost) { W.winStart = n - 1; msg.className = 'msg result bad'; msg.textContent = 'Still can’t re-sync. Keep going, or tap “Start over”.'; return; }
         msg.className = 'msg result bad';
         msg.textContent = `No match up to advance ${fmt(max)}. Check the “Pokémon is blinking” box is right for where you’re standing, then tap “Start over”. If you’ve been waiting a long time, raise “Search up to advance”.`;
+        return;
+      }
+      if (!res.unique) {
+        // v21: don't lock onto a position that also fits elsewhere; keep the window open and retry with more blinks
+        S.anchor && (S.anchor.reid = false); save(); refresh();
+        msg.className = 'msg result bad';
+        msg.innerHTML = `Not locked yet: these ${n - from} blinks fit more than one place` + (res.alternatives && res.alternatives.length ? ` (advance ${fmt(baseAdv + res.advances)} or ${res.alternatives.slice(0, 2).map(x => fmt(baseAdv + x)).join(' / ')})` : '') + `. Keep recording; it will retry with every new blink and only lock when there is exactly one match.`;
         return;
       }
       const prevTl = timeline(); const predicted = prevTl ? prevTl.advanceAt(lastT) : null;
@@ -1530,6 +1598,14 @@ function tick() {
   const rw = recReid.warning; $('#hitWarn').textContent = rw; $('#hitWarn').classList.toggle('hidden', !rw);
   const risky = S.anchor && S.anchor.pkNext != null && (since == null || since > 45);
   $('#syncWarn').classList.toggle('hidden', !risky);
+  {
+    const lim = S.anchor && S.anchor.pkNext != null ? 45 : 120;
+    let lvl, txt;
+    if (!S.anchor || !S.anchor.reid || (W && W.lost)) { lvl = 'bad'; txt = 'NOT SYNCED: do not press. Record blinks at the Pokémon until it locks.'; }
+    else if (since == null || since > lim) { lvl = ''; txt = since == null ? 'Tracking from your last line-up only. Keep recording blinks to confirm before pressing.' : `Last confirmed ${Math.round(since)} s ago. Record a few blinks to re-confirm.`; }
+    else { lvl = 'good'; txt = `LOCKED: unique match, confirmed ${Math.round(since)} s ago.`; }
+    const cb = $('#confBadge'); if (cb.textContent !== txt) { cb.textContent = txt; cb.className = 'msg ' + lvl; }
+  }
   $('#sCur').textContent = fmt(cur); $('#sPress').textContent = fmt(press); $('#sLeft').textContent = fmt(Math.max(0, press - cur));
   const cd = $('#cd'), sub = $('#cdSub');
   if (cur > press) { cd.textContent = '0.0'; sub.textContent = 'Window passed. Find what you got in the table below.'; }
@@ -1552,6 +1628,94 @@ function tick() {
 }
 
 $('#hitTap').addEventListener('pointerdown', (e) => recReid.tapEvent(e, $('#hitTap')));
+
+// ---------- v21: press calibration (countdown rhythm, like the real thing) ----------
+(() => {
+  const btn = $('#calTap'), txt = $('#calTxt'), out = $('#calMsg');
+  const TRIALS = 8; let res = [], goAt = null, timers = [], busy = false;
+  const clear = () => { timers.forEach(clearTimeout); timers = []; };
+  function trial() {
+    txt.textContent = `Get ready… (${res.length + 1}/${TRIALS})`;
+    const t0 = performance.now() + 900 + Math.random() * 600;
+    [3, 2, 1].forEach((n, i) => timers.push(setTimeout(() => { txt.textContent = String(n); beep(660, 0.08); }, t0 - performance.now() + i * 1000)));
+    goAt = t0 + 3000;
+    timers.push(setTimeout(() => { txt.textContent = 'GO'; beep(1320, 0.25); }, goAt - performance.now()));
+    timers.push(setTimeout(() => { if (goAt != null) { goAt = null; res.push(null); next(); } }, goAt - performance.now() + 1200));
+  }
+  function next() {
+    clear();
+    if (res.length < TRIALS) { timers.push(setTimeout(trial, 500)); return; }
+    busy = false; const ok = res.filter(x => x != null).sort((a, b) => a - b);
+    if (ok.length < 5) { out.className = 'msg bad'; out.textContent = 'Too many missed taps. Try again.'; txt.textContent = 'Tap to start calibration'; return; }
+    const med = ok[ok.length >> 1];
+    const mean = ok.reduce((a, b) => a + b, 0) / ok.length;
+    const sd = Math.sqrt(ok.reduce((a, b) => a + (b - mean) ** 2, 0) / (ok.length - 1));
+    const lag = Math.max(0, Math.min(600, Math.round(med / 10) * 10));
+    setSetting('pressLag', lag); $('#pressLag').value = lag; renderHitStatic();
+    const half = Core.TICK * 500; // half of a ~1 s player-only window
+    const z = half / Math.max(sd, 1); const pHit = Math.round(Math.min(0.999, Math.max(0, 1 - 2 * (1 - phi(z)))) * 100);
+    out.className = 'msg ' + (sd < 120 ? 'good' : 'bad');
+    out.textContent = `Your typical delay: ${Math.round(med)} ms (set as reaction time). Spread: ±${Math.round(sd)} ms. When only your trainer is blinking the window is about 1 s, so you’d land it roughly ${pHit}% of the time on timing alone.` + (sd >= 120 ? ' Your spread is large: press in rhythm with the beeps, not in reaction to GO.' : '');
+    txt.textContent = 'Tap to calibrate again';
+  }
+  function phi(x) { const t = 1 / (1 + 0.2316419 * x), d = 0.3989423 * Math.exp(-x * x / 2); return 1 - d * t * (0.3193815 + t * (-0.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274)))); }
+  btn.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    if (!busy) { busy = true; res = []; out.className = 'msg'; out.textContent = ''; next(); return; }
+    if (goAt == null) return;
+    const d = e.timeStamp - goAt;
+    if (d < -400) return; // too early to be a real attempt
+    goAt = null; res.push(d); txt.textContent = `${d >= 0 ? '+' : ''}${Math.round(d)} ms`; next();
+  });
+})();
+
+// ---------- v21: self-test of the RNG maths on this device ----------
+$('#selfTest').addEventListener('click', () => {
+  const out = $('#selfMsg'); out.className = 'msg'; out.textContent = 'Running…';
+  setTimeout(() => {
+    const r32 = () => (Math.random() * 4294967296) >>> 0;
+    const lines = []; let allOk = true;
+    const check = (name, ok, extra) => { allOk = allOk && ok; lines.push(`${ok ? '✅' : '❌'} ${name}${extra ? ' — ' + extra : ''}`); };
+    try {
+      // 1. Xorshift reference vector
+      const x = new Core.Xorshift(1, 2, 3, 4); const v = [x.next(), x.next(), x.next(), x.next(), x.next()].join(',');
+      check('Xorshift128 reference values', v === '2061,6175,4,8224,4194381');
+      // 2. seed recovery from 40 simulated blinks
+      let rec = 0; const RT = 5;
+      for (let k = 0; k < RT; k++) {
+        const seed = [r32(), r32(), r32(), r32()], g = new Core.Xorshift(...seed);
+        const bl = [], iv = []; let last = -1, first = -1;
+        for (let i = 0; bl.length < 40; i++) { const r = g.next(); if (Core.isBlinkRand(r)) { if (first < 0) first = i; bl.push(r & 1); iv.push(last < 0 ? 0 : i - last); last = i; } }
+        const res = Core.recover(bl, iv); const exp = new Core.Xorshift(...seed).advance(first).state();
+        if (res && res.initial.join() === exp.join()) rec++;
+      }
+      check('Seed recovery (40 blinks)', rec === RT, `${rec}/${RT}`);
+      // 3. line-up search
+      let rid = 0, uniq = 0;
+      for (let k = 0; k < RT; k++) {
+        const seed = [r32(), r32(), r32(), r32()], g = new Core.Xorshift(...seed), skip = 2000 + Math.floor(Math.random() * 30000);
+        const iv = []; let last = -1;
+        for (let i = 0; iv.length < 10; i++) { const r = g.next(); if (i < skip) continue; if (Core.isBlinkRand(r)) { iv.push(last < 0 ? 0 : i - last); last = i; } }
+        const res = Core.reidentify(seed, iv, 60000);
+        if (res && res.advances === last + 1) rid++; if (res && res.unique) uniq++;
+      }
+      check('Line-up search (10 blinks)', rid === RT, `${rid}/${RT} found, ${uniq}/${RT} unique`);
+      // 4. Latias generation: shiny flag must match the PID/TSV maths, female only, 3 perfect IVs
+      const tpl = TPL['Ramanas Park|Latias'];
+      let gOk = !!tpl, shinies = 0;
+      if (tpl) for (const r of Core.generateRange([r32(), r32(), r32(), r32()], 0, 20000, tpl, { type: 'none' })) {
+        const x = ((r.sidtid >>> 16) ^ (r.sidtid & 0xffff)) ^ ((r.pid >>> 16) ^ (r.pid & 0xffff));
+        if ((x < 16) !== !!r.shiny) gOk = false;
+        if (r.gender !== 1) gOk = false;
+        if (r.ivs.filter(i => i === 31).length < 3) gOk = false;
+        if (r.shiny) shinies++;
+      }
+      check('Latias generation (20,000 advances)', gOk, `${shinies} shiny frames found, expected about 5`);
+    } catch (e) { check('Self-test crashed', false, String(e && e.message || e)); }
+    out.className = 'msg ' + (allOk ? 'good' : 'bad');
+    out.innerHTML = lines.join('<br>') + `<br><b>${allOk ? 'The maths works on this phone.' : 'Something failed: don’t rely on the app until this passes.'}</b> This checks the maths only; detection still has to be confirmed on your real Switch (step 1 must find a seed that keeps matching in step 3).`;
+  }, 50);
+});
 $('#resetAll').addEventListener('click', () => {
   if (!confirm('Clear your seed, target and settings?')) return;
   S = { seed: null, anchor: null, target: null, settings: {} }; save(); location.hash = '#seed'; location.reload();
