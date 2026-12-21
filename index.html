@@ -135,6 +135,7 @@ footer{margin-top:30px;font-size:.8rem;color:var(--ink-soft);border-top:1px soli
     <div class="readout"><div class="n" id="hdrAdv">—</div><div class="l" id="hdrLbl">no seed yet</div></div>
   </header>
 
+  <div class="msg bad hidden" id="saveWarn" role="alert"><b>This phone isn’t saving the app’s data.</b> Your seed and settings will be lost if the page reloads or closes. Free up some storage, don’t use an incognito tab, and keep this tab open until you’ve caught the Pokémon.</div>
   <nav class="steps" aria-label="Steps">
     <a href="#seed" data-step="seed"><b>1</b>Find seed</a>
     <a href="#target" data-step="target"><b>2</b>Pick target</a>
@@ -145,7 +146,7 @@ footer{margin-top:30px;font-size:.8rem;color:var(--ink-soft);border-top:1px soli
   <!-- STEP 1 -->
   <section class="view" id="v-seed">
     <h1>Find your seed</h1>
-    <p class="lede">Your trainer blinks on a fixed schedule that comes straight from the game’s RNG. Record 40 blinks and this works out the exact RNG state.</p>
+    <p class="lede">Your trainer blinks on a fixed schedule that comes straight from the game’s RNG. Record about 40 blinks (48 with the camera) and this works out the exact RNG state.</p>
     <details class="how">
       <summary>How to do this</summary>
       <ol>
@@ -153,7 +154,7 @@ footer{margin-top:30px;font-size:.8rem;color:var(--ink-soft);border-top:1px soli
         <li>Don’t touch the controller once you start. Opening menus or walking changes the timing.</li>
         <li>Turn off the Switch’s auto-sleep and set your phone’s screen to stay on.</li>
         <li>Watch your trainer’s eyes. Most blinks are single. Every so often you’ll see a quick double blink.</li>
-        <li>Record 40 blinks with any method below: tap along, point the camera at the screen live, or film a clip first and upload it. It takes about five to ten minutes, as blinks are a few seconds apart on average.</li>
+        <li>Record 40 blinks by tapping, or 48 with the camera or a video (the extra 8 let it fix misread doubles and false detections by itself). Any method below works: tap along, point the camera at the screen live, or film a clip first and upload it. It takes about five to ten minutes, as blinks are a few seconds apart on average.</li>
         <li>If it can’t find a seed, a blink was missed or doubled up. Start again; it happens to everyone the first few times.</li>
       </ol>
     </details>
@@ -313,10 +314,14 @@ footer{margin-top:30px;font-size:.8rem;color:var(--ink-soft);border-top:1px soli
     <p class="small">Checks the RNG maths on this phone with simulated games: seed recovery, line-up search and Latias generation. Takes a few seconds.</p>
     <div class="row"><button type="button" class="btn ghost" id="selfTest">Run self-test</button></div>
     <div class="msg" id="selfMsg" aria-live="polite"></div>
+    <h2>Diagnostic report</h2>
+    <p class="small">If something doesn’t work, copy this report and paste it to whoever is helping you. It has your blink timings, camera health and settings; no photos.</p>
+    <div class="row"><button type="button" class="btn ghost" id="diagBtn">Copy diagnostic report</button></div>
+    <textarea id="diagOut" class="hidden" readonly style="width:100%;min-height:160px;font:12px/1.4 ui-monospace,monospace;margin-top:8px"></textarea>
     <div class="row" style="margin-top:12px"><button class="btn ghost" type="button" id="resetAll">Clear everything</button></div>
   </section>
 
-  <footer>v21 (reliability build: stricter blink detector, unique-match lock, live diagnostics, press calibration, self-test). Runs entirely on this phone. Maths ported from Project_Xs and PokéFinder and checked against both. Fan-made tool, not affiliated with Nintendo, Game Freak or The Pokémon Company.</footer>
+  <footer>v24 (line-up search also runs in the background; warning if the phone can’t save). v23 (code clean-up: seed search in a background worker, one shared solver, detector settings in one place, confirmation reset fix; same detection as v22). v22 (stress-tested build: anti-aliased, band-proof detector with automatic sensitivity; seed recovery that out-votes misread doubles and drops up to 2 false blinks; line-up that tolerates 1 missed blink; diagnostic report). Previous: v21. Runs entirely on this phone. Maths ported from Project_Xs and PokéFinder and checked against both. Fan-made tool, not affiliated with Nintendo, Game Freak or The Pokémon Company.</footer>
 </div>
 
 <template id="recTpl">
@@ -330,7 +335,8 @@ footer{margin-top:30px;font-size:.8rem;color:var(--ink-soft);border-top:1px soli
       <div class="cam hidden"><video playsinline muted></video><canvas class="ov"></canvas></div>
       <div class="camctl hidden">
         <label class="f">Box size</label><input type="range" class="boxsize" min="4" max="40" value="12">
-        <label class="f">Sensitivity (lower is more sensitive)</label><input type="range" class="thr" min="2" max="60" value="14">
+        <label class="check"><input type="checkbox" class="autothr" checked><span>Automatic sensitivity (recommended): learns how your TV looks and moves the red line by itself</span></label>
+        <label class="f">Manual sensitivity (only used when automatic is off; lower is more sensitive)</label><input type="range" class="thr" min="2" max="60" value="14">
         <div class="meter"><div class="bar"></div><div class="th"></div></div>
         <p class="small">The bar should jump past the red line on each blink and sit well below it otherwise.</p>
         <div class="msg camdiag" aria-live="off" style="font-variant-numeric:tabular-nums">Diagnostics appear once the camera sees the eyes.</div>
@@ -338,14 +344,15 @@ footer{margin-top:30px;font-size:.8rem;color:var(--ink-soft);border-top:1px soli
       </div>
     </div>
     <div class="vidmode hidden">
-      <p class="small">Film your TV with your phone’s normal camera app for 6 to 10 minutes, phone propped steady, without touching the controller. Then choose the clip here. 60 fps recording works best.</p>
+      <p class="small">Film your TV with your phone’s normal camera app for 8 to 10 minutes, phone propped steady, without touching the controller. Then choose the clip here. 60 fps recording works best.</p>
       <label class="btn ghost" style="display:inline-block">Choose video<input type="file" accept="video/*" class="vidfile" hidden></label>
       <div class="cam hidden"><video playsinline muted preload="auto"></video><canvas class="ov"></canvas></div>
       <div class="vidctl hidden">
         <label class="f">Find a frame</label><input type="range" class="vidpos" min="0" max="1000" value="5">
         <p class="small">Scrub to where the eyes are open, then tap on them to place the box. It learns what open eyes look like from that frame and follows them as the trainer moves.</p>
         <label class="f">Box size</label><input type="range" class="boxsize" min="4" max="40" value="12">
-        <label class="f">Sensitivity (lower is more sensitive)</label><input type="range" class="thr" min="2" max="60" value="14">
+        <label class="check"><input type="checkbox" class="autothr" checked><span>Automatic sensitivity (recommended): learns how your TV looks and moves the red line by itself</span></label>
+        <label class="f">Manual sensitivity (only used when automatic is off; lower is more sensitive)</label><input type="range" class="thr" min="2" max="60" value="14">
         <div class="meter"><div class="bar"></div><div class="th"></div></div>
         <label class="check"><input type="checkbox" class="vidfast"><span>Analyse at double speed (quicker, but slower phones may miss blinks)</span></label>
         <div class="row"><button type="button" class="btn vidgo">Find blinks</button><span class="small vidprog"></span></div>
@@ -358,7 +365,7 @@ footer{margin-top:30px;font-size:.8rem;color:var(--ink-soft);border-top:1px soli
   </div>
 </template>
 
-<script>
+<script id="coreSrc">
 // ===== BDSP blink RNG core (ported from Project_Xs + PokéFinder) =====
 const Core = (() => {
   const TICK = 61 / 60;          // seconds between player blink checks
@@ -476,23 +483,42 @@ const Core = (() => {
     const T = getTrans();
     const rowsAt = []; let t = [T[124], T[125], T[126], T[127]];
     for (let p = 0; p <= maxPos; p++) { rowsAt.push(t); t = matMul(t, T); }
-    function solveRows(S, obs) {
-      const bm = S.slice(), res = obs.slice(); let pivot = 0;
+    // v23: the single GF(2) elimination used by every solver below (fully reduced, so each pivot row has one pivot)
+    const BIT = []; for (let c = 0; c < 128; c++) BIT.push(1n << BigInt(127 - c));
+    const toState = v => [Number((v >> 96n) & 0xffffffffn), Number((v >> 64n) & 0xffffffffn), Number((v >> 32n) & 0xffffffffn), Number(v & 0xffffffffn)];
+    function eliminate(S, obs) {
+      const bm = S.slice(), res = obs.slice(), pc = []; let pivot = 0;
       for (let i = 0; i < 128; i++) {
-        const check = 1n << BigInt(127 - i); let f = -1;
+        const check = BIT[i]; let f = -1;
         for (let j = pivot; j < bm.length; j++) if (bm[j] & check) { f = j; break; }
         if (f < 0) continue;
         [bm[f], bm[pivot]] = [bm[pivot], bm[f]]; [res[f], res[pivot]] = [res[pivot], res[f]];
         for (let j = 0; j < bm.length; j++) if (j !== pivot && (bm[j] & check)) { bm[j] ^= bm[pivot]; res[j] ^= res[pivot]; }
-        pivot++;
+        pc.push(i); pivot++;
       }
-      if (pivot < 128) return null;                          // not enough information
-      for (let j = pivot; j < bm.length; j++) if (res[j]) return null; // contradictory blinks
-      let v = 0n; for (let i = 0; i < 128; i++) v = (v << 1n) | BigInt(res[i]);
-      return [Number((v >> 96n) & 0xffffffffn), Number((v >> 64n) & 0xffffffffn), Number((v >> 32n) & 0xffffffffn), Number(v & 0xffffffffn)];
+      for (let j = pivot; j < bm.length; j++) if (res[j]) return null;   // contradictory blinks
+      return { bm, res, pc, pivot };
+    }
+    // exactly one state, or null if the blinks contradict or don't pin all 128 bits
+    function solveRows(S, obs) {
+      const e = eliminate(S, obs); if (!e || e.pivot < 128) return null;
+      let v = 0n; for (let i = 0; i < 128; i++) if (e.res[i]) v |= BIT[i];
+      return toState(v);
+    }
+    // every state that satisfies the equations (rank 125-128 -> up to 8 states), or null if they contradict
+    function solutionSpace(S, obs) {
+      const e = eliminate(S, obs); if (!e) return null;
+      const { bm, res, pc, pivot } = e;
+      const free = []; for (let c = 0, q = 0; c < 128; c++) { if (q < pc.length && pc[q] === c) q++; else free.push(c); }
+      if (free.length > 3) return null;
+      let x0 = 0n; for (let r = 0; r < pivot; r++) if (res[r]) x0 |= BIT[pc[r]];
+      const nullVecs = free.map(f => { let v = BIT[f]; for (let r = 0; r < pivot; r++) if (bm[r] & BIT[f]) v |= BIT[pc[r]]; return v; });
+      const out = [];
+      for (let m = 0; m < (1 << free.length); m++) { let v = x0; nullVecs.forEach((nv, i) => { if ((m >> i) & 1) v ^= nv; }); out.push(toState(v)); }
+      return out;
     }
     // list: [{p, type (0|1|null)}] sorted by p
-    return function solve(list) {
+    function solve(list) {
       if (list.length < 30) return null;
       const S = [], obs = [];
       for (const b of list) {
@@ -502,17 +528,49 @@ const Core = (() => {
         if (b.type != null) { S.push(r[3]); obs.push(b.type); }
       }
       const st = solveRows(S, obs); if (!st) return null;
-      // check every observed blink, and count blinks the game made that weren't recorded
+      const v = verify(st, list, 0); if (!v) return null;
+      return { initial: st, state: new Xorshift(...st).advance(v.last + 1).state(), missed: v.missed, mism: 0 };
+    }
+    // check every observed blink, count blinks the game made that weren't recorded, and count single/double disagreements
+    function verify(st, list, maxMism) {
       const rng = new Xorshift(...st); const last = list[list.length - 1].p; const set = new Map(list.map(b => [b.p, b.type]));
-      let missed = 0;
+      let missed = 0, mism = 0;
       for (let p = 0; p <= last; p++) {
         const r = rng.next(); const blink = isBlinkRand(r);
-        if (set.has(p)) { if (!blink) return null; const ty = set.get(p); if (ty != null && (r & 1) !== ty) return null; }
+        if (set.has(p)) { if (!blink) return null; const ty = set.get(p); if (ty != null && (r & 1) !== ty && ++mism > maxMism) return null; }
         else if (blink) missed++;
       }
       if (missed > Math.max(3, Math.floor(list.length * 0.3))) return null;
-      return { initial: st, state: new Xorshift(...st).advance(last + 1).state(), missed };
+      return { missed, mism, last };
+    }
+    // v22: double-agnostic solve. Bits 1-3 of every blink pin 127 of the 128 state bits; the rest is settled by a
+    // majority vote of the single/double readings, so several misread doubles can no longer break the seed.
+    solve.robust = function (list) {
+      if (list.length < 43) return null;
+      for (const b of list) if (b.p > maxPos) return null;
+      const S = [], obs = [];
+      for (const b of list) { const r = rowsAt[b.p]; S.push(r[0], r[1], r[2]); obs.push(0, 0, 0); }
+      const sp = solutionSpace(S, obs); if (!sp) return null; // a false blink makes bits 1-3 contradict
+      const typed = list.filter(b => b.type != null);
+      const maxMism = Math.max(3, Math.floor(typed.length * 0.2));
+      {
+        const cands = [];
+        for (const st of sp) {
+          const v = verify(st, list.map(b => ({ p: b.p, type: null })), 0); if (!v) continue;
+          let mism = 0; const g = new Xorshift(...st); const want = new Map(typed.map(b => [b.p, b.type]));
+          for (let p = 0; p <= v.last; p++) { const r = g.next(); if (want.has(p) && (r & 1) !== want.get(p)) mism++; }
+          cands.push({ st, missed: v.missed, mism, last: v.last });
+        }
+        if (!cands.length) return null;
+        cands.sort((a, b) => a.mism - b.mism);
+        const best = cands[0], second = cands[1];
+        if (best.mism > maxMism) return null;
+        if (second && second.mism - best.mism < 4) return null; // vote too close to call
+        return { initial: best.st, state: new Xorshift(...best.st).advance(best.last + 1).state(), missed: best.missed, mism: best.mism };
+      }
+      return null;
     };
+    return solve;
   }
   // generator of attempts so the app can run them a few at a time and show progress
   // yields {label, list} ; caller runs solve(list)
@@ -521,18 +579,22 @@ const Core = (() => {
     const pos = [0]; for (const x of iv) pos.push(pos[pos.length - 1] + x);
     const base = types.map((ty, i) => ({ p: pos[i], type: ty }));
     yield { kind: 'exact', list: base };
+    const rob = n >= 45;
+    if (rob) yield { kind: 'robust', robust: true, list: base };
     for (let k = 0; k < n; k++) yield { kind: 'flip', k, list: base.map((b, i) => i === k ? { p: b.p, type: 1 - b.type } : b) };
-    for (let k = 0; k < n; k++) yield { kind: 'drop', k, list: base.filter((_, i) => i !== k) };
+    for (let k = 0; k < n; k++) yield { kind: 'drop', k, robust: rob, list: base.filter((_, i) => i !== k) };
     for (let k = 1; k < n; k++) for (const d of [-1, 1]) {
       if (iv[k - 1] + d < 1) continue;
-      yield { kind: 'shift', k, d, list: base.map((b, i) => i >= k ? { p: b.p + d, type: b.type } : b) };
+      yield { kind: 'shift', k, d, robust: rob, list: base.map((b, i) => i >= k ? { p: b.p + d, type: b.type } : b) };
     }
+    // v22: two false detections at once (only with enough blinks to stay safe)
+    if (n >= 46) for (let k = 0; k < n; k++) for (let l = k + 1; l < n; l++) yield { kind: 'drop2', k, l, robust: true, list: base.filter((_, i) => i !== k && i !== l) };
   }
-  function attemptCount(n) { return 1 + n + n + 2 * (n - 1); }
+  function attemptCount(n) { return 1 + (n >= 45 ? 1 : 0) + n + n + 2 * (n - 1) + (n >= 46 ? n * (n - 1) / 2 : 0); }
 
   // ---- reidentify, player only (reidentifyByIntervals, th=0) ----
   // returns { state (after last blink call), advances (calls consumed from base) , matches }
-  function reidentify(baseState, rawIntervals, searchMax = 1e6) {
+  function reidentify(baseState, rawIntervals, searchMax = 1e6, tol = 0) {
     const intervals = rawIntervals.slice(1);
     const offs = [0]; for (const iv of intervals) offs.push(offs[offs.length - 1] + iv);
     const span = offs[offs.length - 1];
@@ -541,15 +603,15 @@ const Core = (() => {
     const blink = new Uint8Array(total);
     for (let i = 0; i < total; i++) blink[i] = isBlinkRand(rng.next()) ? 1 : 0;
     const marks = new Uint8Array(span + 1); for (const o of offs) marks[o] = 1;
-    let first = -1, count = 0;
+    let first = -1, count = 0, errs = 0;
     for (let i = 0; i < searchMax; i++) {
-      if (!blink[i]) continue;
-      let ok = true;
-      for (let k = 1; k <= span; k++) if (blink[i + k] !== marks[k]) { ok = false; break; }
-      if (ok) { count++; if (first < 0) first = i + span; if (count > 1) break; }
+      // v22: with tol = 1, one missed blink (game blinked, nothing recorded) or one extra (recorded, game didn't) is allowed
+      let err = blink[i] ? 0 : 1; if (err > tol) continue;
+      for (let k = 1; k <= span; k++) if (blink[i + k] !== marks[k] && ++err > tol) break;
+      if (err <= tol) { count++; if (first < 0) { first = i + span; errs = err; } if (count > 1) break; }
     }
     if (first < 0) return null;
-    return { advances: first + 1, firstIndex: first - span, blinkIdx: offs.map(o => first - span + o), state: new Xorshift(...baseState).advance(first + 1).state(), unique: count === 1 };
+    return { advances: first + 1, firstIndex: first - span, blinkIdx: offs.map(o => first - span + o), state: new Xorshift(...baseState).advance(first + 1).state(), unique: count === 1, errs };
   }
 
   // ---- reidentify with one Pokémon blinking on screen (reidentifyByIntervalsNoisy) ----
@@ -714,7 +776,14 @@ const hex = v => '0x' + (v >>> 0).toString(16).padStart(8, '0');
 const KEY = 'blinkreader.v1';
 let S = { seed: null, anchor: null, target: null, settings: {} };
 try { const raw = localStorage.getItem(KEY); if (raw) S = Object.assign(S, JSON.parse(raw)); } catch (e) {}
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
+// v24: if the phone refuses to save (storage full, private mode, blocked), say so instead of failing silently
+let saveOk = true;
+const save = () => {
+  let ok = true;
+  try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { ok = false; }
+  if (ok !== saveOk) { saveOk = ok; const w = document.getElementById('saveWarn'); if (w) w.classList.toggle('hidden', ok); }
+  return ok;
+};
 const setting = (k, d) => (S.settings && S.settings[k] !== undefined ? S.settings[k] : d);
 const setSetting = (k, v) => { S.settings = S.settings || {}; S.settings[k] = v; save(); };
 
@@ -842,7 +911,7 @@ function makeRecorder(host, opts) {
     return { n, raw, off: Math.abs(raw - Math.round(raw)) > 0.25 };
   });
   function render() {
-    const need = opts.need();
+    const need = opts.need(mode);
     countEl.textContent = `${blinks.length}/${need}`;
     $('.camcount', el).textContent = armed ? `${blinks.length}/${need} recorded` : '';
     const iv = intervals();
@@ -879,7 +948,7 @@ function makeRecorder(host, opts) {
     lastEventWall = now(); if (mode === 'vid') lastEventMedia = t;
     clearWarn('quiet');
     blinks.push({ t, dbl: false });
-    if (blinks.length >= opts.need()) {
+    if (blinks.length >= opts.need(mode)) {
       clearTimeout(doneTimer);
       doneTimer = setTimeout(finish, 950); // allow a double blink to register
     }
@@ -919,7 +988,7 @@ function makeRecorder(host, opts) {
   }
   tapBtn.addEventListener('pointerdown', (e) => tapEvent(e, tapBtn));
   $('.undo', el).addEventListener('click', () => { if (finished) return; blinks.pop(); clearTimeout(doneTimer); render(); });
-  $('.restart', el).addEventListener('click', reset);
+  $('.restart', el).addEventListener('click', () => { if (host.dataset.recorder === 'id') { seedJob++; killSeedWorker(); } reset(); });
 
   // ---- shared blink detector: watches a box on a video element ----
   // closed eye = the box looks different from the learned open-eye picture (like Project_Xs template matching)
@@ -930,23 +999,60 @@ function makeRecorder(host, opts) {
     const meterBar = $('.meter .bar', scope), meterTh = $('.meter .th', scope);
     sizeIn.value = setting('camBox', 12); thrIn.value = setting('camThr2', 25);
     let roi = setting(roiKey, { x: 0.5, y: 0.45 });
+    // v23: every detector timing/threshold in one place (values unchanged from v22, which passed all stress tests)
+    const DET = {
+      warmFrames: 45,      // frames spent learning the open eyes before any blink can be called (~1.5 s)
+      historyFrames: 300,  // open-eye match history used by automatic sensitivity (~10 s)
+      basePct: 0.75,       // open-eye level = this percentile of the history
+      wobblePct: 0.95,     // percentile of the wobble used for the safety gap
+      wobbleMult: 2.2,     // safety gap = wobble x this ...
+      minGap: 0.06,        // ... but never less than this
+      depthLo: 0.35,       // once 3 blinks are known, the line sits between 35% ...
+      depthHi: 0.6,        // ... and 60% of a typical blink's depth
+      hysMax: 0.05,        // "clearly open again" margin above the line (max) ...
+      hysMin: 0.012,       // ... and min
+      doubleMin: 150,      // ms after the 1st closure before a 2nd closure can be a double
+      doubleMax: 700,      // ms after the 1st closure after which it is a single blink
+      stuckMs: 1500,       // closed this long = not a blink (glare, movement); wait for open eyes
+      refreshNcc: 0.93,    // only refresh the template from matches this good
+      refreshRate: 0.02,   // how fast the template follows slow TV brightness drift
+    };
     const T = 20, M = 10, SW = T + 2 * M;          // template cells, search margin each side, search window
-    const work = document.createElement('canvas'); work.width = SW; work.height = SW;
+    // v22: sample at 2x and average 2x2 (anti-aliasing), so idle bobbing and fine moire don't look like blinks
+    const SS = 2;
+    const work = document.createElement('canvas'); work.width = SW * SS; work.height = SW * SS;
     const wctx = work.getContext('2d', { willReadFrequently: true });
+    wctx.imageSmoothingEnabled = true; try { wctx.imageSmoothingQuality = 'high'; } catch (e) {}
+    const autoIn = $('.autothr', scope);
+    if (autoIn) { autoIn.checked = setting('camAuto', true); autoIn.addEventListener('change', () => { setSetting('camAuto', autoIn.checked); }); }
+    const isAuto = () => (autoIn ? autoIn.checked : setting('camAuto', true));
+    // v22 automatic threshold state: open-eye level, its jitter, and how deep real blinks go
+    let base = null, jitter = 0.01, cutNow = 0.75, warm = 0, noiseGap = 0.06; const depths = [], recentNcc = [];
+    const WARM = DET.warmFrames;
+    const median = a => { const b = a.slice().sort((x, y) => x - y); return b[b.length >> 1]; };
+    const rowM = new Float32Array(SW), colM = new Float32Array(SW);
     let tmpl = null, tc = null, tn = 0;             // template, zero-mean template, its norm
     let track = null;                               // tracked eye centre as a fraction of the frame
-    let state = 0, stateStart = 0, changedSince = null, reopened = false;
-    // v21: hysteresis + confirmed reopen, so one long dip can never count as two blinks
-    const HYS = 0.05;                               // eyes must look clearly open again (cut + HYS) to count as reopened
-    let openRun = 0, closedRun = 0, dipMin = 1;
+    let state = 0, stateStart = 0, changedSince = null;
+    let openRun = 0, dipMin = 1;                    // hysteresis + confirmed reopen: one long dip can never count twice
     const stats = { frames: 0, blinks: 0, doubles: 0, stuck: 0, openNcc: null, dips: [] };
     const buf = new Float32Array(SW * SW), I1 = new Float64Array((SW + 1) * (SW + 1)), I2 = new Float64Array((SW + 1) * (SW + 1));
     function grab(cxF, cyF) {
       const vw = videoEl.videoWidth, vh = videoEl.videoHeight;
       const bw = vw * sizeIn.value / 100, cell = bw / T;
-      wctx.drawImage(videoEl, cxF * vw - (SW * cell) / 2, cyF * vh - (SW * cell) / 2, SW * cell, SW * cell, 0, 0, SW, SW);
-      const px = wctx.getImageData(0, 0, SW, SW).data;
-      for (let k = 0; k < SW * SW; k++) buf[k] = px[k * 4] * 0.3 + px[k * 4 + 1] * 0.59 + px[k * 4 + 2] * 0.11;
+      const R = SW * SS;
+      wctx.drawImage(videoEl, cxF * vw - (SW * cell) / 2, cyF * vh - (SW * cell) / 2, SW * cell, SW * cell, 0, 0, R, R);
+      const px = wctx.getImageData(0, 0, R, R).data;
+      for (let y = 0; y < SW; y++) for (let x = 0; x < SW; x++) {
+        let v = 0;
+        for (let dy = 0; dy < SS; dy++) for (let dx = 0; dx < SS; dx++) { const k = ((y * SS + dy) * R + x * SS + dx) * 4; v += px[k] * 0.3 + px[k + 1] * 0.59 + px[k + 2] * 0.11; }
+        buf[y * SW + x] = v / (SS * SS);
+      }
+      // v22: remove whole-row and whole-column brightness (rolling bands from filming a TV, flicker, slow glare)
+      rowM.fill(0); colM.fill(0); let all = 0;
+      for (let y = 0; y < SW; y++) for (let x = 0; x < SW; x++) { const v = buf[y * SW + x]; rowM[y] += v; colM[x] += v; all += v; }
+      all /= SW * SW;
+      for (let y = 0; y < SW; y++) for (let x = 0; x < SW; x++) buf[y * SW + x] += all - rowM[y] / SW - colM[x] / SW;
       return cell;
     }
     function learn() {
@@ -986,52 +1092,74 @@ function makeRecorder(host, opts) {
         c.setLineDash([]); c.strokeStyle = state ? '#ff9ec6' : '#7cc4ff'; c.lineWidth = 2;
         c.strokeRect(p.x * w - bw / 2, p.y * h - bw / 2, bw, bw);
       },
-      reset() { tmpl = null; track = null; state = 0; changedSince = null; openRun = 0; closedRun = 0; },
-      retrack() { track = null; state = 0; changedSince = null; openRun = 0; closedRun = 0; }, // keep the learned eyes, restart following
+      reset() { tmpl = null; track = null; state = 0; changedSince = null; openRun = 0; base = null; jitter = 0.01; depths.length = 0; recentNcc.length = 0; warm = 0; },
+      get warming() { return !!tmpl && warm < WARM; },
+      retrack() { track = null; state = 0; changedSince = null; openRun = 0; }, // keep the learned eyes, restart following
       stats,
-      threshold() { return 1 - (+thrIn.value) / 100; },
+      threshold() { return cutNow; },
+      get auto() { return isAuto(); },
       get learned() { return !!tmpl; },
       step(t) { // t = ms
         const vw = videoEl.videoWidth, vh = videoEl.videoHeight; if (!vw) return;
         if (!track) track = { x: roi.x, y: roi.y };
         const cell = grab(track.x, track.y);
-        if (!tmpl) { learn(); if (tn < 40) { tmpl = null; } d.draw(); return; } // no detail in the box yet
+        if (!tmpl) { learn(); if (tn < 25) { tmpl = null; } d.draw(); return; } // no detail in the box yet
         const { ncc, bx, by } = match();
-        const thr = +thrIn.value; const cut = 1 - thr / 100; const closed = ncc < cut;
+        // v22 automatic threshold. Open-eye level = 75th percentile of the last 10 s; the line sits below it by
+        // 2.2x the 95th-percentile wobble (idle bobbing, glare, banding), at least 0.06. Once 3 real blinks are
+        // known it is kept between 35% and 60% of a typical blink's depth.
+        if (state === 0) { recentNcc.push(ncc); if (recentNcc.length > DET.historyFrames) recentNcc.shift(); }
+        if (base == null || (stats.frames % 10 === 0 && recentNcc.length >= 10)) {
+          const sorted = recentNcc.length ? recentNcc.slice().sort((a, b) => a - b) : [ncc];
+          base = sorted[Math.floor(sorted.length * DET.basePct)];
+          const defs = sorted.map(v => base - v).sort((a, b) => a - b);
+          const p95 = Math.max(0, defs[Math.min(defs.length - 1, Math.floor(defs.length * DET.wobblePct))]);
+          jitter = p95; noiseGap = Math.max(DET.minGap, DET.wobbleMult * jitter);
+        }
+        let cut;
+        if (isAuto()) {
+          let gap = noiseGap;
+          if (depths.length >= 3) { const D = median(depths); gap = Math.min(Math.max(gap, DET.depthLo * D), DET.depthHi * D); }
+          cut = base - gap;
+        } else cut = 1 - (+thrIn.value) / 100;
+        if (warm < WARM) { warm++; cut = -1; }        // still learning the open eyes: never call a blink yet
+        cutNow = cut;
+        const thr = (1 - cut) * 100; const closed = ncc < cut;
         const shown = Math.max(0, Math.min(80, (1 - ncc) * 100));
         meterBar.style.width = (shown / 80 * 100) + '%';
         meterTh.style.left = (thr / 80 * 100) + '%';
-        if (!closed && state === 0 && ncc > cut + 0.08) {
+        const hysNow = Math.min(DET.hysMax, Math.max(DET.hysMin, (base - cut) * 0.5));
+        if (state === 0 && ncc > cut + hysNow) {
           // follow the eyes as they move
           track.x += ((bx - M) * cell) / vw; track.y += ((by - M) * cell) / vh;
           // very slowly refresh the template from a confident match (handles TV brightness drift)
-          if (ncc > 0.93) { for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) tmpl[y * T + x] = tmpl[y * T + x] * 0.98 + buf[(by + y) * SW + bx + x] * 0.02; prepTemplate(); }
+          if (ncc > DET.refreshNcc) { const k = DET.refreshRate; for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) tmpl[y * T + x] = tmpl[y * T + x] * (1 - k) + buf[(by + y) * SW + bx + x] * k; prepTemplate(); }
           const bwF = sizeIn.value / 100;
           if (Math.abs(track.x - roi.x) > bwF * 2.5 || Math.abs(track.y - roi.y) * vh / vw > bwF * 2.5) { d.reset(); d.onMoved && d.onMoved(); return; }
         }
         stats.frames++;
-        const clearlyOpen = ncc > cut + HYS;
-        if (closed) { closedRun++; openRun = 0; } else if (clearlyOpen) { openRun++; closedRun = 0; } else { closedRun = 0; }
-        if (state === 0 && clearlyOpen) stats.openNcc = stats.openNcc == null ? ncc : stats.openNcc * 0.97 + ncc * 0.03;
+        const clearlyOpen = ncc > cut + hysNow;
+        if (closed) openRun = 0; else if (clearlyOpen) openRun++;
+        stats.openNcc = base;
         // states: 0 open/armed, 1 first closure, 3 reopened (double window), 2 second closure, 4 waiting for stable open
         if (state === 0) {
-          if (closed) { state = 1; stateStart = t; reopened = false; dipMin = ncc; stats.blinks++; d.onBlink && d.onBlink(t); d.draw(); }
+          if (closed) { state = 1; stateStart = t; dipMin = ncc; stats.blinks++; d.onBlink && d.onBlink(t); d.draw(); }
         } else {
           if (ncc < dipMin) dipMin = ncc;
           const age = t - stateStart;
           if (state === 1) {
-            if (openRun >= 1) { state = 3; reopened = true; }
-            else if (age > 1500) { state = 4; stats.stuck++; }      // eyes never reopened: don't re-arm until they do
+            if (openRun >= 1) state = 3;
+            else if (age > DET.stuckMs) { state = 4; stats.stuck++; }  // eyes never reopened: don't re-arm until they do
           } else if (state === 3) {
-            if (closed && age > 150 && age < 700) { state = 2; stats.doubles++; d.onDouble && d.onDouble(); }
-            else if (age >= 700 && openRun >= 2) state = 0;
+            if (closed && age > DET.doubleMin && age < DET.doubleMax) { state = 2; stats.doubles++; d.onDouble && d.onDouble(); }
+            else if (age >= DET.doubleMax && openRun >= 2) state = 0;
           } else if (state === 2) {
             if (openRun >= 2) state = 4;
-            else if (age > 1500) { state = 4; stats.stuck++; }
+            else if (age > DET.stuckMs) { state = 4; stats.stuck++; }
           } else if (state === 4) {
-            if (openRun >= 2 && age >= 700) state = 0;
+            if (openRun >= 2 && age >= DET.doubleMax) state = 0;
           }
-          if (state === 0) { stats.dips.push(dipMin); if (stats.dips.length > 12) stats.dips.shift(); d.draw(); }
+          if (state === 0) { stats.dips.push(dipMin); if (stats.dips.length > 12) stats.dips.shift(); depths.push(base - dipMin); if (depths.length > 15) depths.shift(); d.draw(); }
         }
         if (closed) { if (changedSince == null) changedSince = t; else if (t - changedSince > WD.moved) { changedSince = null; d.reset(); d.onMoved && d.onMoved(); } }
         else changedSince = null;
@@ -1056,7 +1184,7 @@ function makeRecorder(host, opts) {
   det.onBlink = (t) => { if (armed) blinkStart(t); };
   det.onDouble = () => { if (armed) markDouble(); };
   det.onMoved = () => { if (armed) warn('moved', 'The picture in the box changed and stayed changed, so the phone or the picture has probably moved. Check the box is still on your trainer’s eyes (tap them to re-place it). If a blink may have been missed, tap “Start over”.'); };
-  const frameTimes = []; const latencies = []; let diagAt = 0;
+  const frameTimes = []; const latencies = []; let diagAt = 0, lastDiag = null;
   const camDiag = $('.camdiag', camScope);
   function diagnose(tw) {
     if (tw - diagAt < 500) return; diagAt = tw;
@@ -1068,17 +1196,19 @@ function makeRecorder(host, opts) {
     const lat = latencies.length ? latencies.slice().sort((a, b) => a - b)[latencies.length >> 1] : null;
     const dips = st.dips; const dip = dips.length ? dips.slice().sort((a, b) => a - b)[dips.length >> 1] : null;
     const problems = [];
-    if (!det.learned) problems.push('box not locked on the eyes yet');
+    if (!det.learned) problems.push('box not locked on the eyes yet: tap right between the eyes while they are open');
     if (fps < 24) problems.push('frame rate is low (need 24+; 30 or 60 is ideal)');
     if (worstGap > 120) problems.push(`a ${Math.round(worstGap)} ms frame gap happened (close other apps, plug in the charger)`);
-    if (st.openNcc != null && st.openNcc - cut < 0.08) problems.push('open eyes sit too close to the line: move the slider left or re-place the box');
-    if (dip != null && cut - dip < 0.05) problems.push('blinks barely cross the line: move the slider right, zoom in or reduce glare');
+    if (!det.auto && st.openNcc != null && st.openNcc - cut < 0.08) problems.push('open eyes sit too close to the line: move the slider left, or turn automatic sensitivity back on');
+    if (dip != null && cut - dip < 0.05) problems.push(det.auto ? 'blinks only just cross the line: move the phone closer or zoom in so the eyes are bigger, and reduce glare' : 'blinks barely cross the line: move the slider right, zoom in or reduce glare');
+    if (det.auto && !det.warming && st.openNcc != null && st.openNcc - cut > 0.45) problems.push('the picture wobbles a lot even with eyes open: prop the phone steadier and avoid reflections');
     if (st.stuck) problems.push(`${st.stuck} time(s) the eyes stayed “closed” too long (movement or glare)`);
     const ok = !problems.length && dips.length >= 3;
+    lastDiag = { fps: +fps.toFixed(1), worstGap: Math.round(worstGap), pipeline: lat == null ? null : Math.round(lat), open: st.openNcc, line: cut, dip, blinks: st.blinks, doubles: st.doubles, stuck: st.stuck, auto: det.auto, problems };
     camDiag.className = 'msg camdiag ' + (problems.length ? 'bad' : ok ? 'good' : '');
-    camDiag.innerHTML = `<b>${ok ? 'Detection looks reliable' : problems.length ? 'Check this before recording' : 'Watching…'}</b><br>` +
+    camDiag.innerHTML = `<b>${det.warming ? 'Learning what the open eyes look like… keep everything still for 2 seconds' : ok ? 'Detection looks reliable' : problems.length ? 'Check this before recording' : 'Watching… (it confirms reliability after 3 blinks)'}</b><br>` +
       `FPS ${fps.toFixed(1)} · worst frame gap ${Math.round(worstGap)} ms` + (lat != null ? ` · camera pipeline ≈ ${Math.round(lat)} ms` : '') +
-      `<br>Open-eye match ${st.openNcc == null ? '—' : st.openNcc.toFixed(2)} · line ${cut.toFixed(2)} · typical blink dip ${dip == null ? '—' : dip.toFixed(2)}` +
+      `<br>Open-eye match ${st.openNcc == null ? '—' : st.openNcc.toFixed(2)} · line ${det.warming ? '—' : cut.toFixed(2)} · typical blink dip ${dip == null ? '—' : dip.toFixed(2)}` +
       `<br>Blinks seen ${st.blinks} · doubles ${st.doubles}` + (problems.length ? '<br>• ' + problems.join('<br>• ') : '');
   }
   function loop(_ts, meta) {
@@ -1137,8 +1267,8 @@ function makeRecorder(host, opts) {
   vEl.addEventListener('loadedmetadata', () => {
     vBox.classList.remove('hidden'); vCtl.classList.remove('hidden');
     const mins = vEl.duration / 60;
-    resEl.className = mins < 4 ? 'msg result bad' : 'msg result';
-    resEl.textContent = `Video loaded: ${mins.toFixed(1)} minutes.` + (mins < 4 ? ' That’s probably too short for 40 blinks; aim for 6 to 10 minutes.' : ' Scrub to a frame with the eyes open and tap on them.');
+    resEl.className = mins < 5 ? 'msg result bad' : 'msg result';
+    resEl.textContent = `Video loaded: ${mins.toFixed(1)} minutes.` + (mins < 5 ? ' That’s probably too short for 48 blinks; aim for 8 to 10 minutes.' : ' Scrub to a frame with the eyes open and tap on them.');
     vEl.currentTime = Math.min(2, vEl.duration / 2);
   });
   vEl.addEventListener('error', () => { resEl.className = 'msg result bad'; resEl.textContent = 'This phone’s browser can’t play that video file. Try recording in the standard camera mode (not HDR or slow motion).'; });
@@ -1177,9 +1307,9 @@ function makeRecorder(host, opts) {
   vEl.addEventListener('ended', () => {
     if (!analysing) return;
     analysing = false; $('.vidgo', vidScope).textContent = 'Find blinks';
-    if (blinks.length < opts.need() && !finished) {
+    if (blinks.length < opts.need(mode) && !finished) {
       resEl.className = 'msg result bad';
-      resEl.textContent = `Only found ${blinks.length} blinks; it needs ${opts.need()}. Use a longer clip, or if it missed blinks, lower the sensitivity and run it again.`;
+      resEl.textContent = `Only found ${blinks.length} blinks; it needs ${opts.need(mode)}. Use a longer clip, or if it missed blinks, lower the sensitivity and run it again.`;
     }
   });
 
@@ -1210,7 +1340,8 @@ function makeRecorder(host, opts) {
       }
     }
   }, 1000);
-  return { get warning() { return topWarn(); }, setMode, reset, stopCam, render, tapEvent, get count() { return blinks.length; }, get camOn() { return running; }, get mode() { return mode; } };
+  const report = () => ({ mode, need: opts.need(mode), blinks: blinks.map((b, i) => ({ dt: i ? Math.round(b.t - blinks[i - 1].t) : 0, dbl: b.dbl })), intervals: intervals().map(x => x.n), offGaps: intervals().filter(x => x.off).length, camera: lastDiag, warnings: Object.keys(warns), result: resEl.textContent.slice(0, 400) });
+  return { report, get warning() { return topWarn(); }, setMode, reset, stopCam, render, tapEvent, get count() { return blinks.length; }, get camOn() { return running; }, get mode() { return mode; } };
 }
 
 // ---------- routing ----------
@@ -1241,6 +1372,67 @@ function refresh() {
 }
 
 // ---------- step 1: seed ----------
+// v23: background worker built from the same Core code the page uses (no second copy to keep in sync)
+// v24: one builder for every background worker (seed search and line-up search)
+function makeCoreWorker(body) {
+  try {
+    const url = URL.createObjectURL(new Blob([$('#coreSrc').textContent + body], { type: 'text/javascript' }));
+    const w = new Worker(url); URL.revokeObjectURL(url);
+    return w;
+  } catch (e) { return null; }
+}
+let seedW = null, seedJob = 0;
+function killSeedWorker() { try { seedW && seedW.terminate(); } catch (e) {} seedW = null; }
+function seedWorker() {
+  killSeedWorker();
+  seedW = makeCoreWorker(`
+self.onmessage = (e) => {
+  try {
+    const { bits, ivs, maxPos } = e.data; const solve = Core.makeSolver(maxPos);
+    let done = 0, last = Date.now();
+    for (const a of Core.recoveryAttempts(bits, ivs)) {
+      done++;
+      const r = a.robust ? solve.robust(a.list) : solve(a.list);
+      if (r) { self.postMessage({ type: 'found', r, a: { kind: a.kind, k: a.k, l: a.l, d: a.d } }); return; }
+      if (Date.now() - last > 150) { last = Date.now(); self.postMessage({ type: 'progress', done }); }
+    }
+    self.postMessage({ type: 'failed' });
+  } catch (err) { self.postMessage({ type: 'error', message: String(err && err.message || err) }); }
+};`);
+  return seedW;
+}
+// v24: line-up (step 3) wide search, also off the page so the camera and countdown never freeze
+let reidW = null, reidJob = 0;
+function killReidWorker() { try { reidW && reidW.terminate(); } catch (e) {} reidW = null; }
+const REID_BODY = `
+self.onmessage = (e) => {
+  try {
+    const { noisy, seed, baseAdv, ivs, max } = e.data;
+    const base = baseAdv ? new Core.Xorshift(...seed).advance(baseAdv).state() : seed;
+    const r = noisy ? Core.reidentifyNoisy(base, ivs, max) : Core.reidentify(base, ivs, max, ivs.length >= 8 ? 1 : 0);
+    self.postMessage({ type: 'done', r });
+  } catch (err) { self.postMessage({ type: 'error', message: String(err && err.message || err) }); }
+};`;
+// runs the search and calls back once with the result (null = no match); job tokens drop stale answers
+function reidSearch(job, onResult) {
+  const my = ++reidJob;
+  const onPage = () => setTimeout(() => {
+    if (my !== reidJob) return;
+    const base = job.baseAdv ? advFromSeed(job.baseAdv) : job.seed;
+    onResult(solveBlinks(job.noisy, base, job.ivs, job.max));
+  }, 30);
+  killReidWorker();
+  reidW = makeCoreWorker(REID_BODY);
+  if (!reidW) { onPage(); return; }
+  reidW.onmessage = (e) => {
+    if (my !== reidJob) return;
+    killReidWorker();
+    if (e.data.type === 'done') onResult(e.data.r); else onPage();
+  };
+  reidW.onerror = () => { if (my === reidJob) { killReidWorker(); onPage(); } };
+  reidW.postMessage(job);
+}
+window.__blinkTest = { seedWorker, reidSearch, get S() { return S; }, save, get saveOk() { return saveOk; } }; // hook for tests.html / automated checks only
 function setMethod(section, rec) {
   $$('.seg button', section).forEach(b => b.addEventListener('click', () => {
     $$('.seg button', section).forEach(x => x.setAttribute('aria-pressed', String(x === b)));
@@ -1248,49 +1440,68 @@ function setMethod(section, rec) {
   }));
 }
 const recId = makeRecorder($('[data-recorder="id"]'), {
-  need: () => 40,
+  need: (m) => (m === 'tap' ? 40 : 48), // v22: 8 extra camera blinks let it out-vote misread doubles and drop up to 2 false ones
   onDone(bits, ivs, lastT, detail, msg, info = {}) {
     const n = bits.length;
     const maxPos = ivs.slice(1).reduce((x, y) => x + y, 0) + n + 2;
-    const solve = Core.makeSolver(maxPos);
     const total = Core.attemptCount(n);
+    msg.className = 'msg result'; msg.textContent = 'Working out your seed…';
+    const progress = (done) => { if (done > 1) msg.textContent = `No exact match, so checking for misread or false blinks… ${Math.round(done / total * 100)}%`; };
+    // v23: run the search in a Web Worker so the camera and screen never freeze; fall back to the page if workers are unavailable
+    const runOnPage = () => {
+    const solve = Core.makeSolver(maxPos);
     const it = Core.recoveryAttempts(bits, ivs);
     let done = 0;
-    msg.className = 'msg result'; msg.textContent = 'Working out your seed…';
     const step = () => {
       const stop = performance.now() + 40;
       for (let a = it.next(); !a.done; a = it.next()) {
         done++;
-        const r = solve(a.value.list);
+        const r = a.value.robust ? solve.robust(a.value.list) : solve(a.value.list);
         if (r) return found(r, a.value);
-        if (performance.now() > stop) { if (done > 1) msg.textContent = `No exact match, so checking for one mis-recorded blink… ${Math.round(done / total * 100)}%`; return setTimeout(step, 0); }
+        if (performance.now() > stop) { progress(done); return setTimeout(step, 0); }
       }
       failed();
     };
+    setTimeout(step, 20);
+    };
     const found = (r, a) => {
       // time of the last blink actually used (differs only if the last blink was the one ignored)
-      const usedLast = a.kind === 'drop' && a.k === n - 1 ? n - 2 : n - 1;
+      const usedLast = (a.kind === 'drop' && a.k === n - 1) || (a.kind === 'drop2' && a.l === n - 1) ? (a.kind === 'drop2' && a.k === n - 2 ? n - 3 : n - 2) : n - 1;
       const t0 = info.times ? lastT - (info.times[n - 1] - info.times[usedLast]) : lastT;
-      S.seed = r.state;
+      S.seed = r.state; S.confirmed = false;   // v23: a new seed is unconfirmed until step 3 matches it
       S.anchor = { state: r.state, adv: 0, t0, pkNext: null, reid: false, approx: !!info.approx };
       save();
       const fix = a.kind === 'flip' ? ` Blink ${a.k + 1} was recorded as a ${bits[a.k] ? 'double' : 'single'} but was really a ${bits[a.k] ? 'single' : 'double'}; I corrected it.`
         : a.kind === 'drop' ? ` Blink ${a.k + 1} wasn’t a real blink (a false detection or an extra tap), so I ignored it.`
-        : a.kind === 'shift' ? ` The gap before blink ${a.k + 1} was a tick out (a slightly mistimed blink); I corrected it.` : '';
+        : a.kind === 'shift' ? ` The gap before blink ${a.k + 1} was a tick out (a slightly mistimed blink); I corrected it.`
+        : a.kind === 'drop2' ? ` Blinks ${a.k + 1} and ${a.l + 1} weren’t real blinks (false detections), so I ignored them.` : '';
+      const vote = r.mism ? ` ${r.mism} double/single reading${r.mism > 1 ? 's were' : ' was'} wrong; the other blinks out-voted ${r.mism > 1 ? 'them' : 'it'}.` : '';
       const miss = r.missed ? ` You missed ${r.missed} blink${r.missed > 1 ? 's' : ''} along the way, which is fine.` : '';
       msg.className = 'msg result good';
-      msg.innerHTML = `Seed found and checked against every recorded blink.${fix}${miss}` + (info.approx ? ' The advance count is a rough estimate from when the video was saved, which is fine for picking a target. Lining up at the Pokémon makes it exact.' : ' Tracking from advance 0.') + `<br><span class="small">${r.state.map(hex).join(' ')}</span><br>Next: <a href="#target">pick your target</a>.`;
+      msg.innerHTML = `Seed found and checked against every recorded blink.${fix}${vote}${miss}` + (info.approx ? ' The advance count is a rough estimate from when the video was saved, which is fine for picking a target. Lining up at the Pokémon makes it exact.' : ' Tracking from advance 0.') + `<br><span class="small">${r.state.map(hex).join(' ')}</span><br><b>Confirm it before you go to Latias:</b> stay where you are, open <a href="#lineup">step 3</a> (leave “Pokémon is blinking” unticked) and record 10 blinks. “Seed confirmed” there means it is 100% right.<br>Next: <a href="#target">pick your target</a>.`;
       refresh();
     };
     const failed = () => {
       const bad = detail.filter(d => d.off).length;
       msg.className = 'msg result bad';
-      msg.innerHTML = 'Couldn’t find a seed, even allowing for one mis-recorded blink. The usual causes, most likely first:<br>'
+      msg.innerHTML = 'Couldn’t find a seed, even allowing for misread doubles and up to two false blinks. The usual causes, most likely first:<br>'
         + '1. Something else on screen uses the RNG. Step 1 must be somewhere only your trainer moves: no NPCs, no other people, and not in front of the Pokémon you’re hunting (Arceus blinks too). Inside your house is ideal.<br>'
         + '2. Doubles aren’t being read right. Watch the log: every time you see a double blink on the TV, a “d” should appear. If not, adjust the sensitivity.<br>'
         + '3. Two or more blinks went wrong.' + (bad ? ` ${bad} gap${bad > 1 ? 's' : ''} marked “?” looked off.` : '') + '<br>Tap “Start over” and try again.';
     };
-    setTimeout(step, 20);
+    const w = seedWorker();
+    if (!w) { runOnPage(); return; }
+    const job = ++seedJob;
+    w.onmessage = (e) => {
+      if (job !== seedJob) return;                      // an older search; a newer one replaced it
+      const m = e.data;
+      if (m.type === 'progress') progress(m.done);
+      else if (m.type === 'found') found(m.r, m.a);
+      else if (m.type === 'failed') failed();
+      else if (m.type === 'error') { killSeedWorker(); runOnPage(); }
+    };
+    w.onerror = () => { if (job === seedJob) { killSeedWorker(); runOnPage(); } };
+    w.postMessage({ bits, ivs, maxPos });
   }
 });
 setMethod($('#v-seed'), recId);
@@ -1306,7 +1517,7 @@ $('#manualSeedBtn').addEventListener('click', () => {
       st = [Number(a >> 32n & 0xffffffffn), Number(a & 0xffffffffn), Number(b >> 32n & 0xffffffffn), Number(b & 0xffffffffn)];
     } else throw 0;
     if (st.every(v => v === 0)) throw 0;
-    S.seed = st; S.anchor = null; save();
+    S.seed = st; S.anchor = null; S.confirmed = false; save();
     m.className = 'msg good'; m.innerHTML = 'Seed saved. Line up (step 3) to start tracking, then <a href="#target">pick your target</a>.';
     refresh();
   } catch (e) { m.className = 'msg bad'; m.textContent = 'That doesn’t look like a seed. Enter four hex values or two 64-bit hex values.'; }
@@ -1426,11 +1637,11 @@ $('#reidCount').addEventListener('change', () => recReid.render());
 // Watching state (memory only): absolute RNG call index of each recorded blink once synced
 let W = null; // { noisy, winStart, abs: [], synced, lastSync, blinksUsed }
 const advFromSeed = k => new Core.Xorshift(...S.seed).advance(Math.max(0, k)).state();
-const solveBlinks = (noisy, base, ivs, max) => noisy ? Core.reidentifyNoisy(base, ivs, max) : Core.reidentify(base, ivs, max);
+const solveBlinks = (noisy, base, ivs, max) => noisy ? Core.reidentifyNoisy(base, ivs, max) : Core.reidentify(base, ivs, max, ivs.length >= 8 ? 1 : 0);
 const recReid = makeRecorder($('[data-recorder="reid"]'), {
   need: () => Math.max(6, Math.min(20, +$('#reidCount').value || 10)),
   keepGoing: () => true,
-  onReset: () => { W = null; },
+  onReset: () => { W = null; reidJob++; killReidWorker(); },
   onDone(bits, ivs, lastT, detail, msg) {
     if (!S.seed) { msg.className = 'msg result bad'; msg.textContent = 'Find your seed first (step 1).'; return; }
     const noisy = $('#pkBlink').checked;
@@ -1458,6 +1669,7 @@ const recReid = makeRecorder($('[data-recorder="reid"]'), {
       msg.textContent = `Lost sync: that blink didn’t fit. Usually a missed or extra tap. Keep going and it will re-sync by itself after ${need} clean blinks, or tap “Start over”.`;
       return;
     }
+    if (W.searching) return;           // v24: a wide search is already running; its answer covers these blinks
     if (n - W.winStart < need) {
       msg.className = 'msg result';
       msg.textContent = W.lost ? `Re-syncing: ${n - W.winStart} of ${need} blinks…` : '';
@@ -1470,8 +1682,10 @@ const recReid = makeRecorder($('[data-recorder="reid"]'), {
     else { max = +$('#reidMax').value || Math.round(Math.max(50000, (est || 0) * 1.3 + 30000, S.target ? S.target.adv + 20000 : 0)); max = Math.min(max, noisy ? 400000 : 2000000); }
     msg.className = 'msg result'; msg.textContent = `Searching up to advance ${fmt(baseAdv + max)}…`;
     const winIvs = ivs.slice(W.winStart, n), from = W.winStart;
-    setTimeout(() => {
-      const res = solveBlinks(noisy, baseAdv ? advFromSeed(baseAdv) : S.seed, winIvs, max);
+    const Wnow = W; W.searching = true;
+    reidSearch({ noisy, seed: S.seed, baseAdv, ivs: winIvs, max }, (res) => {
+      if (W !== Wnow) return;          // started over or changed the “Pokémon is blinking” box meanwhile
+      W.searching = false;
       if (!res) {
         if (W.lost) { W.winStart = n - 1; msg.className = 'msg result bad'; msg.textContent = 'Still can’t re-sync. Keep going, or tap “Start over”.'; return; }
         msg.className = 'msg result bad';
@@ -1486,15 +1700,19 @@ const recReid = makeRecorder($('[data-recorder="reid"]'), {
         return;
       }
       const prevTl = timeline(); const predicted = prevTl ? prevTl.advanceAt(lastT) : null;
+      const fromStep1 = S.anchor && !S.anchor.reid;
       setAnchor(res, baseAdv, from); W.lost = false;
       flipMeasure(predicted, S.anchor.adv);
+      S.confirmed = true; save();
+      const diffTxt = predicted != null ? (fromStep1 && Math.abs(S.anchor.adv - predicted) <= 3 ? ` That is exactly where step 1 predicted you would be (${S.anchor.adv - predicted >= 0 ? '+' : ''}${S.anchor.adv - predicted}).` : ` (${S.anchor.adv - predicted >= 0 ? '+' : ''}${fmt(S.anchor.adv - predicted)} vs. the estimate, normal if you walked, opened menus or flipped.)`) : '';
+      const confTxt = `<b>Seed confirmed:</b> ${n - from} new blinks matched it in exactly one place.${diffTxt}` + (res.errs ? ' One blink was missed or extra; that’s tolerated.' : '') + ' ';
       msg.className = res.unique ? 'msg result good' : 'msg result bad';
-      msg.innerHTML = `Found you at advance ${fmt(S.anchor.adv)}.` + (res.unique ? '' : (res.alternatives && res.alternatives.length ? ` It could also be advance ${res.alternatives.slice(0, 2).map(x => fmt(baseAdv + x)).join(' or ')}, so tap “Start over” and record again to be sure.` : ' Those blinks also matched somewhere else, so tap “Start over” and record a few more to be sure.'))
+      msg.innerHTML = confTxt + `Found you at advance ${fmt(S.anchor.adv)}.` + (res.unique ? '' : (res.alternatives && res.alternatives.length ? ` It could also be advance ${res.alternatives.slice(0, 2).map(x => fmt(baseAdv + x)).join(' or ')}, so tap “Start over” and record again to be sure.` : ' Those blinks also matched somewhere else, so tap “Start over” and record a few more to be sure.'))
         + ` Keep ${recReid.mode === 'cam' ? 'the camera running' : 'tapping'}: every blink from here re-syncs the countdown.` + (S.target ? ` <a href="#hit">Go to the countdown</a>` : ` Next: <a href="#target">pick a target</a>.`);
-    }, 30);
+    });
   }
 });
-$('#pkBlink').addEventListener('change', () => { W = null; });
+$('#pkBlink').addEventListener('change', () => { W = null; reidJob++; killReidWorker(); });
 setMethod($('#v-lineup'), recReid);
 
 // ---------- Pokédex flipping helper ----------
@@ -1700,6 +1918,25 @@ $('#selfTest').addEventListener('click', () => {
         if (res && res.advances === last + 1) rid++; if (res && res.unique) uniq++;
       }
       check('Line-up search (10 blinks)', rid === RT, `${rid}/${RT} found, ${uniq}/${RT} unique`);
+      // 3b. v22: 48 camera blinks with 4 misread doubles and 1 false detection
+      {
+        const seed = [r32(), r32(), r32(), r32()], g = new Core.Xorshift(...seed); const tr = []; let first = -1;
+        for (let i = 0; tr.length < 48; i++) { const r = g.next(); if (Core.isBlinkRand(r)) { if (first < 0) first = i; tr.push({ i, d: r & 1 }); } }
+        for (let k = 0; k < 4; k++) tr[3 + k * 9].d ^= 1;
+        const fk = tr[20].i + 1; if (tr[21].i - tr[20].i > 2) tr.splice(21, 0, { i: fk, d: 0 }); tr.length = 48;
+        const iv = tr.map((b, k) => k ? b.i - tr[k - 1].i : 0), bits = tr.map(b => b.d);
+        const solve = Core.makeSolver(iv.reduce((a, b) => a + b, 0) + 50); let got = null;
+        for (const a of Core.recoveryAttempts(bits, iv)) { const r = a.robust ? solve.robust(a.list) : solve(a.list); if (r) { got = r; break; } }
+        const exp = new Core.Xorshift(...seed).advance(first).state().join();
+        check('Seed recovery with 4 misread doubles + 1 false blink', !!got && got.initial.join() === exp);
+      }
+      // 3c. v22: line-up with one missed blink
+      {
+        const seed = [r32(), r32(), r32(), r32()], g = new Core.Xorshift(...seed), skip = 5000; const iv = []; let last = -1, cnt = 0;
+        for (let i = 0; iv.length < 10; i++) { const r = g.next(); if (i < skip || !Core.isBlinkRand(r)) continue; cnt++; if (cnt === 5) continue; iv.push(last < 0 ? 0 : i - last); last = i; }
+        const res = Core.reidentify(seed, iv, 60000, 1);
+        check('Line-up with 1 missed blink', !!res && res.unique && res.advances === last + 1);
+      }
       // 4. Latias generation: shiny flag must match the PID/TSV maths, female only, 3 perfect IVs
       const tpl = TPL['Ramanas Park|Latias'];
       let gOk = !!tpl, shinies = 0;
@@ -1715,6 +1952,16 @@ $('#selfTest').addEventListener('click', () => {
     out.className = 'msg ' + (allOk ? 'good' : 'bad');
     out.innerHTML = lines.join('<br>') + `<br><b>${allOk ? 'The maths works on this phone.' : 'Something failed: don’t rely on the app until this passes.'}</b> This checks the maths only; detection still has to be confirmed on your real Switch (step 1 must find a seed that keeps matching in step 3).`;
   }, 50);
+});
+$('#diagBtn').addEventListener('click', async () => {
+  const rep = { app: 'Blink RNG v24', saveOk, when: new Date().toISOString(), ua: navigator.userAgent, screen: [screen.width, screen.height, devicePixelRatio],
+    settings: S.settings, hasSeed: !!S.seed, confirmed: !!S.confirmed, anchor: S.anchor ? { adv: S.anchor.adv, reid: S.anchor.reid, pk: S.anchor.pkNext != null } : null,
+    target: S.target ? { adv: S.target.adv, pokemon: (TPL[S.target.tplKey] || {}).name, shiny: S.target.shiny } : null,
+    currentAdvance: currentAdvance(), step1: recId.report(), step3: recReid.report(), sync: W ? { synced: W.synced, lost: !!W.lost, blinksUsed: W.blinksUsed } : null,
+    selfTest: $('#selfMsg').textContent.slice(0, 300), calibration: $('#calMsg').textContent.slice(0, 300) };
+  const txt = JSON.stringify(rep, null, 1); const out = $('#diagOut'); out.value = txt; out.classList.remove('hidden');
+  try { await navigator.clipboard.writeText(txt); $('#diagBtn').textContent = 'Copied ✓'; } catch (e) { out.select(); $('#diagBtn').textContent = 'Select the text below and copy it'; }
+  setTimeout(() => { $('#diagBtn').textContent = 'Copy diagnostic report'; }, 3000);
 });
 $('#resetAll').addEventListener('click', () => {
   if (!confirm('Clear your seed, target and settings?')) return;
